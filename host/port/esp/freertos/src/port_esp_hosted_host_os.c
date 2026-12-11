@@ -12,6 +12,7 @@
 #include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_heap_caps.h"
+#include "soc/soc_caps.h"
 #include "freertos/portmacro.h"
 #include "esp_macros.h"
 #include "esp_wifi.h"
@@ -130,7 +131,18 @@ void *hosted_realloc(void *mem, size_t newsize)
 
 void *hosted_malloc_align(size_t size, size_t align)
 {
-	return heap_caps_aligned_alloc(align, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+	void *p = heap_caps_aligned_alloc(align, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+#if CONFIG_SPIRAM && SOC_PSRAM_DMA_CAPABLE && (!CONFIG_ESP_HOSTED_SDIO_HOST_INTERFACE || SOC_SDMMC_PSRAM_DMA_CAPABLE)
+	if (!p) {
+		/* The internal RAM can be too fragmented for one large block (the SDIO
+		 * streaming receive buffer grows with the largest burst). The DMA can
+		 * reach PSRAM as well (with the DMA flag, the heap aligns the
+		 * block to the cache line). */
+		p = heap_caps_aligned_alloc(align, size,
+				MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA | MALLOC_CAP_8BIT);
+	}
+#endif
+	return p;
 }
 
 void hosted_free_align(void* ptr)

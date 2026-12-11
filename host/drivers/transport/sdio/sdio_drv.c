@@ -892,8 +892,14 @@ static uint8_t * sdio_rx_get_buffer(uint32_t len)
 			// free already allocated memory
 			g_h.funcs->_h_free_align(*buf);
 		}
+		// grow in steps of 4 KB: each reallocation can split up the free memory
+		len = (len + 4095) & ~4095;
 		*buf = (uint8_t *)g_h.funcs->_h_malloc_align(len, HOSTED_MEM_ALIGNMENT_64);
-		assert(*buf);
+		if (!*buf) {
+			double_buf.buffer[index].buf_size = 0;
+			ESP_LOGE(TAG, "no memory for a receive buffer of %ld bytes", (long)len);
+			return NULL;
+		}
 		double_buf.buffer[index].buf_size = len;
 		ESP_LOGD(TAG, "buf %d size: %ld", index, double_buf.buffer[index].buf_size);
 	}
